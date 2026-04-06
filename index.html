@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lectura de PDFs e Imágenes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      /* Small UI tweaks */
+      .drop-area { transition: all .15s ease }
+      .drop-area.drag { background: rgba(37,99,235,0.06); border-color: rgba(37,99,235,0.6) }
+    </style>
+  </head>
+  <body class="bg-white text-slate-900">
+    <header class="bg-white border-b">
+      <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-4">
+          <img src="https://res.cloudinary.com/dz7okl1ko/image/upload/v1752180853/5134606975890468276-removebg-preview_iskqsd.png" alt="Copservir" class="h-12 w-12 object-contain">
+          <div>
+            <h1 class="text-lg font-semibold text-emerald-700">Copservir — Lector de Documentos</h1>
+            <p class="text-sm text-slate-500">Sube un PDF o imagen, o pega un enlace público. Extrae y procesa texto.</p>
+          </div>
+        </div>
+        <nav class="text-sm text-slate-600">
+          <a href="#" class="mr-4 text-emerald-600 hover:text-emerald-800">Ayuda</a>
+          <a href="#" class="text-emerald-600 hover:text-emerald-800">Acerca</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 py-10">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- Left: uploader -->
+        <section class="lg:col-span-1 bg-white rounded-xl shadow p-6">
+          <h2 class="text-xl font-semibold mb-2">Subir archivo</h2>
+          <p class="text-sm text-slate-500 mb-4">Arrastra o selecciona un PDF o imagen. También puedes pegar un enlace público de Google Drive o un URI S3.</p>
+
+          <div id="dropArea" class="drop-area border-2 border-dashed border-slate-100 rounded-lg p-4 text-center bg-white">
+            <div class="py-8">
+              <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-12 w-12 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16V8a4 4 0 014-4h2a4 4 0 014 4v8"/></svg>
+              <p class="mt-3 text-sm text-slate-600">Suelta aquí o</p>
+              <label for="fileInput" class="mt-3 inline-flex items-center px-4 py-2 bg-emerald-600 text-white rounded-md text-sm cursor-pointer hover:bg-emerald-700">Seleccionar archivo</label>
+              <input id="fileInput" name="file" type="file" class="hidden" accept=".pdf,image/*">
+              <p id="fileName" class="mt-2 text-xs text-slate-400"></p>
+            </div>
+          </div>
+
+          <div class="mt-4">
+            <label class="block text-sm text-slate-600">Enlace público (Google Drive)</label>
+            <input id="driveLink" type="text" placeholder="https://drive.google.com/file/d/FILEID/..." class="mt-1 block w-full rounded-md border-slate-200 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+          </div>
+
+          <div class="mt-3">
+            <label class="block text-sm text-slate-600">URI S3 (opcional)</label>
+            <input id="s3Link" type="text" placeholder="s3://bucket/key or https://..." class="mt-1 block w-full rounded-md border-slate-200 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+          </div>
+
+          <div class="mt-6 flex items-center gap-3">
+            <button id="uploadBtn" class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-md hover:bg-emerald-700">Subir y extraer</button>
+            <button id="clearBtn" class="px-3 py-2 bg-slate-100 text-slate-700 rounded-md hover:bg-slate-200">Limpiar</button>
+            <div id="status" class="ml-auto text-sm text-slate-500"></div>
+          </div>
+
+          <div id="previewWrap" class="mt-5 hidden">
+            <h3 class="text-sm font-medium text-slate-700">Vista previa</h3>
+            <div id="preview" class="mt-2 border rounded-md p-2 bg-slate-50"></div>
+          </div>
+        </section>
+
+        <!-- Right: results (span 2) -->
+        <section class="lg:col-span-2 bg-white rounded-xl shadow p-6 flex flex-col">
+          <div class="flex items-start justify-between">
+            <div>
+              <h2 class="text-xl font-semibold">Texto extraído</h2>
+              <p class="text-sm text-slate-500">El texto reconocido aparecerá aquí. Puedes copiarlo o descargarlo o exportar a Excel.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="copyBtn" class="px-3 py-2 bg-slate-100 rounded-md hover:bg-slate-200 text-sm">Copiar</button>
+              <button id="downloadBtn" class="px-3 py-2 bg-slate-100 rounded-md hover:bg-slate-200 text-sm">Descargar TXT</button>
+              <button id="downloadXlsBtn" class="px-3 py-2 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 text-sm">Exportar XLSX</button>
+            </div>
+          </div>
+
+          <textarea id="result" readonly class="mt-4 flex-1 min-h-[360px] p-4 text-sm bg-slate-50 border border-slate-100 rounded-md resize-none" placeholder="Aquí aparecerá el texto extraído..."></textarea>
+        </section>
+      </div>
+    </main>
+
+    <footer class="max-w-6xl mx-auto px-6 py-6 text-sm text-slate-500">Hecho con ❤️ · Local server en el puerto 5011</footer>
+
+    <script>
+      // Elements
+      const fileInput = document.getElementById('fileInput')
+      const dropArea = document.getElementById('dropArea')
+      const fileName = document.getElementById('fileName')
+      const driveLink = document.getElementById('driveLink')
+      const s3Link = document.getElementById('s3Link')
+      const uploadBtn = document.getElementById('uploadBtn')
+      const clearBtn = document.getElementById('clearBtn')
+      const status = document.getElementById('status')
+      const result = document.getElementById('result')
+      const previewWrap = document.getElementById('previewWrap')
+      const preview = document.getElementById('preview')
+      const copyBtn = document.getElementById('copyBtn')
+      const downloadBtn = document.getElementById('downloadBtn')
+
+      let currentFile = null
+
+      function setStatus(t){ status.textContent = t }
+
+      // Drag & drop
+      ;['dragenter','dragover'].forEach(ev => {
+        dropArea.addEventListener(ev, (e) => { e.preventDefault(); dropArea.classList.add('drag') })
+      })
+      ;['dragleave','drop'].forEach(ev => {
+        dropArea.addEventListener(ev, (e) => { e.preventDefault(); dropArea.classList.remove('drag') })
+      })
+      dropArea.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer
+        if (dt && dt.files && dt.files.length) {
+          fileInput.files = dt.files
+          onFileChosen(dt.files[0])
+        }
+      })
+
+      fileInput.addEventListener('change', (e)=>{
+        if (fileInput.files.length) onFileChosen(fileInput.files[0])
+      })
+
+      function onFileChosen(f){
+        currentFile = f
+        fileName.textContent = f.name + ' • ' + Math.round(f.size/1024) + ' KB'
+        // Quick preview for images
+        if (f.type.startsWith('image/')){
+          previewWrap.classList.remove('hidden')
+          const img = document.createElement('img')
+          img.src = URL.createObjectURL(f)
+          img.className = 'max-w-full max-h-40 object-contain rounded'
+          preview.innerHTML = ''
+          preview.appendChild(img)
+        } else {
+          previewWrap.classList.add('hidden')
+          preview.innerHTML = ''
+        }
+      }
+
+      async function doUpload(){
+        setStatus('Subiendo...')
+        const form = new FormData()
+        if (currentFile){
+          form.append('file', currentFile)
+        } else if (driveLink.value.trim()){
+          form.append('drive_link', driveLink.value.trim())
+        } else if (s3Link.value.trim()){
+          form.append('s3_link', s3Link.value.trim())
+        } else {
+          alert('Selecciona un archivo o pega un enlace (Drive/S3).')
+          setStatus('')
+          return
+        }
+
+        try{
+          const resp = await fetch('/upload', { method: 'POST', body: form })
+          const data = await resp.json()
+          if (resp.ok){
+            result.value = data.text || ''
+            setStatus('Listo')
+          } else {
+            setStatus('Error')
+            alert(data.error || 'Error desconocido')
+            console.error(data)
+          }
+        }catch(err){
+          setStatus('Error')
+          alert('Error en la conexión: ' + err.message)
+        }
+      }
+
+      uploadBtn.addEventListener('click', doUpload)
+
+      clearBtn.addEventListener('click', ()=>{
+        fileInput.value = ''
+        driveLink.value = ''
+        s3Link.value = ''
+        result.value = ''
+        fileName.textContent = ''
+        preview.innerHTML = ''
+        previewWrap.classList.add('hidden')
+        currentFile = null
+        setStatus('')
+      })
+
+      copyBtn.addEventListener('click', async ()=>{
+        try{
+          await navigator.clipboard.writeText(result.value)
+          setStatus('Copiado al portapapeles')
+          setTimeout(()=>setStatus(''), 2000)
+        }catch(e){
+          alert('No se pudo copiar: ' + e.message)
+        }
+      })
+
+      downloadBtn.addEventListener('click', ()=>{
+        const text = result.value || ''
+        const blob = new Blob([text], {type: 'text/plain;charset=utf-8'})
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = 'extracted.txt'
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        URL.revokeObjectURL(url)
+      })
+    </script>
+  </body>
+</html>

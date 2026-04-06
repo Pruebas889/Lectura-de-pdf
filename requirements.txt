@@ -1,0 +1,12 @@
+Flask
+flask-cors
+requests
+pdfplumber
+pdfminer.six
+easyocr
+Pillow
+pdf2image
+boto3
+openpyxl
+torch
+torchvision
